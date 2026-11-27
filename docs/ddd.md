@@ -1,7 +1,9 @@
 # DDD — galivelop-watch (`gvwatch`)
 
-**Borrador 1 · 2026-11-27.** Las once preguntas del borrador (q1–q11) se decidieron el 2026-11-27, todas con la
-opción recomendada; ver «Decisiones». Las referencias «(qN)» del texto remiten a esa tabla.
+**Versión final · 2026-11-27.** Las once preguntas del borrador (q1–q11) se decidieron el 2026-11-27, todas con la
+opción recomendada; ver «Decisiones». Las referencias «(qN)» del texto remiten a esa tabla. Incluye los arreglos de la
+revisión del borrador 1 (2026-11-27): la API de §4, la tabla exacta de §5, los casos sin decidir (q12–q19) y los hitos
+partidos de §7.
 
 ## 1. Propósito y criterios de éxito
 
@@ -13,32 +15,34 @@ La fuente del formato y de los umbrales es `gdev/inference/watch.py` de `galivel
 importa: el formato está descrito en §4 y `gvwatch` lo lee por su cuenta.
 
 **Criterios de éxito**
-1. Lee los 26 registros reales de esta máquina sin fallar, incluido uno cuyo último bloque quedó sin cerrar.
+1. Lee sin fallar la copia congelada de la carpeta real (26 registros del 2026-11-27, §5), incluido uno cuyo último
+   bloque quedó sin cerrar.
 2. Una línea rota no impide leer las demás, y el informe dice en qué archivo y en qué línea está.
 3. Responde por modelo y por carpeta: cuánto duró, cuál fue el pico de temperatura, de potencia y de swap, la memoria
    disponible mínima, cuánto se esperó enfriando y qué cortes hubo.
 4. Un script sabe si hubo un corte mirando solo el código de salida.
-5. El caso de prueba de §5 da exactamente el JSON esperado.
+5. El caso de prueba de §5 da exactamente el JSON y la tabla esperados.
 
-## 2. Lenguaje
+## 2. Lenguaje del dominio
 
-| Término | Significado |
-|---|---|
-| `Registro` (`WatchLog`) | Archivo JSONL escrito por un monitor de `gvc`: `<AAAAMMDDTHHMMSSZ>-<pid>.jsonl`. Un mismo proceso puede dejar varios (el pid 43095 dejó cuatro). |
-| `Carpeta` | La carpeta que contiene los registros (q1). |
-| `Evento` (`Event`) | Una línea del registro: un objeto JSON con `event` y `ts`. |
-| `ts` | Hora UTC en ISO 8601, con `Z` y resolución de un segundo. |
-| `Bloque` (`Block`) | Lo que va de un `start` a su `end`: una carga o una petición a un modelo. |
-| `Muestra` (`Sample`) | Lectura de toda la máquina al entrar en un bloque y después cada 5 s: temperaturas, potencia, memoria y swap. |
-| `Pausa` (`Cooldown`) | Espera de enfriamiento antes de un bloque. No forma parte de la duración del bloque. |
-| `Corte` (`Cut`) | La vigilancia detuvo la corrida. Después, ese monitor ya no admite bloques. |
-| `Causa` | Clase de un corte: `memory`, `swap`, `k10temp`, `amdgpu` u `other`. |
-| `Bloque abierto` | Un `start` sin su `end`. El proceso seguía vivo o murió antes de escribirlo; el registro no dice cuál de las dos. |
-| `Línea rota` | Línea que no se puede convertir en un evento válido (§4, «Lectura»). |
-| `Evento desconocido` | Objeto bien formado cuyo `event` no está en la tabla de §4. No es una línea rota. |
-| `Huérfano` | Muestra sin ningún bloque abierto, o `end` sin su `start`. |
-| `Resumen` (`Summary`) | Los agregados de un modelo o de una carpeta (§4, «Agregados»). |
-| `Incidencia` (`Issue`) | Algo que el informe señala sin que detenga la lectura (§4, «Salida `--json`»). |
+| Término | Código | Significado |
+|---|---|---|
+| Registro | `WatchLog` | Archivo JSONL escrito por un monitor de `gvc`: `<AAAAMMDDTHHMMSSZ>-<pid>.jsonl`. Un mismo proceso puede dejar varios (el pid 43095 dejó cuatro). |
+| Carpeta | `Folder` | La carpeta que contiene los registros (q1). |
+| Evento | `WatchLog.events` | Una línea del registro: un objeto JSON con `event` y `ts`. |
+| ts | `ts` | Hora UTC en ISO 8601, con `Z` y resolución de un segundo. |
+| Bloque | `Block` | Lo que va de un `start` a su `end`: una carga o una petición a un modelo. |
+| Muestra | `sample` | Lectura de toda la máquina al entrar en un bloque y después cada 5 s: temperaturas, potencia, memoria y swap. |
+| Pausa | `cooldown` | Espera de enfriamiento antes de un bloque. No forma parte de la duración del bloque. |
+| Corte | `Cut` | La vigilancia detuvo la corrida. Después, ese monitor ya no admite bloques. |
+| Causa | `cause` | Clase de un corte: `memory`, `swap`, `k10temp`, `amdgpu` u `other`. |
+| Bloque abierto | `open_block` | Un `start` sin su `end`. El proceso seguía vivo o murió antes de escribirlo; el registro no dice cuál de las dos. |
+| Línea rota | `BrokenLine` | Línea que no se puede convertir en un evento válido (§4, «Lectura»). |
+| Evento desconocido | `WatchLog.unknown` | Objeto bien formado cuyo `event` no está en la tabla de §4. No es una línea rota. |
+| Huérfano | `orphan_sample`, `orphan_end` | Muestra sin ningún bloque abierto, o `end` sin su `start`. |
+| Resumen | `Model`, `Folder` | Los agregados de un modelo o de una carpeta (§4, «Agregados»). |
+| Informe | `gvwatch.report/0` | El documento que devuelve `summarize` y escribe `--json` (§4). |
+| Incidencia | `Issue` | Algo que el informe señala sin que detenga la lectura (§4, «Salida `--json`»). |
 
 ## 3. Contextos
 
@@ -48,8 +52,16 @@ importa: el formato está descrito en §4 y `gvwatch` lo lee por su cuenta.
 | **Resumen** (núcleo puro) | Agrupa los eventos en bloques y calcula los agregados por modelo y por carpeta | Lectura (solo sus tipos) |
 | **Consola** | Argumentos, búsqueda de archivos, tabla, `--json` y código de salida | Lectura, Resumen |
 
-Se sugiere un módulo por contexto: `gvwatch/read.py`, `gvwatch/summary.py` y `gvwatch/cli.py`, además de
-`gvwatch/__main__.py` para `python -m gvwatch`.
+Un módulo por hito (§7), para que cada tarea sea un archivo de código y su test:
+
+| Contexto | Módulo | Hito |
+|---|---|---|
+| Lectura | `gvwatch/read.py` | H2 |
+| Resumen | `gvwatch/blocks.py` | H3 |
+| Resumen | `gvwatch/cuts.py` | H4 |
+| Resumen | `gvwatch/summary.py` | H5 |
+| Consola | `gvwatch/cli.py` y `gvwatch/__main__.py` (`python -m gvwatch`) | H6 |
+| Consola | `gvwatch/table.py` | H7 |
 
 `gvc` es **upstream** y `gvwatch` se conforma con su formato (*conformist*). No le pide cambios.
 
@@ -59,14 +71,78 @@ Se sugiere un módulo por contexto: `gvwatch/read.py`, `gvwatch/summary.py` y `g
 
 ## 4. Modelo
 
-- **Raíz:** `Report`, con un resumen por modelo, uno por carpeta y las incidencias.
-- **Entidades:** `WatchLog` (ruta, eventos, líneas rotas) y `Block` (motor, modelo, inicio, fin o última muestra, estado).
-- **Objetos valor:** los eventos, `BrokenLine` (número de línea y motivo), `Cut`, `Summary` e `Issue`.
-- **Servicios:**
-  - `read_log(path) -> WatchLog`
-  - `blocks(log) -> list[Block]`
-  - `summarize(logs) -> Report`
+- **Raíz:** el informe `gvwatch.report/0`, con un resumen por modelo, uno por carpeta y las incidencias. Es un `dict`
+  con la forma de «Salida `--json`».
+- **Entidades:** `WatchLog` (ruta, eventos, líneas rotas, eventos desconocidos) y `Block`.
+- **Objetos valor:** los eventos (`dict`), `BrokenLine`, y `Cut`, `Model`, `Folder` e `Issue` (`dict` con las claves de
+  «Salida `--json`»).
 - **Eventos de dominio:** ninguno. `gvwatch` no tiene estado.
+
+### API
+
+Es el contrato de los tests: nombres, firmas, campos y tipos son exactos. `WatchLog`, `BrokenLine`, `Block` y `BlockScan`
+son `dataclasses.dataclass`; los tests leen sus campos por nombre y no los construyen.
+
+**`gvwatch.read`** (H2)
+
+- `read_log(path: str) -> WatchLog`. Un `OSError` al abrir o leer el archivo se propaga; la consola lo convierte en
+  `unreadable`.
+- `WatchLog`:
+
+  | Campo | Tipo | Contenido |
+  |---|---|---|
+  | `path` | `str` | `os.path.abspath(path)` |
+  | `events` | `list[dict]` | Los eventos conocidos, en orden de línea. Cada uno es el objeto leído tal cual, con la clave `line` (`int`, desde 1) añadida; si el objeto ya traía `line`, se sustituye |
+  | `broken` | `list[BrokenLine]` | Las líneas rotas, en orden de línea |
+  | `unknown` | `list[dict]` | Los eventos desconocidos, con la misma forma que `events` |
+  | `blank` | `int` | Líneas en blanco |
+
+- `BrokenLine(line: int, reason: str)`. `reason` es una explicación en español; los tests no la comparan.
+
+**`gvwatch.blocks`** (H3)
+
+- `blocks(log: WatchLog) -> BlockScan`.
+- `BlockScan`:
+
+  | Campo | Tipo | Contenido |
+  |---|---|---|
+  | `blocks` | `list[Block]` | Ordenada por `start_line` |
+  | `orphan_samples` | `list[int]` | Líneas de las muestras sin bloque abierto |
+  | `orphan_ends` | `list[int]` | Líneas de los `end` sin su `start` |
+
+- `Block`:
+
+  | Campo | Tipo | Contenido |
+  |---|---|---|
+  | `engine` | `str` | El del `start` |
+  | `model` | `str` | El del `start` |
+  | `start_line` | `int` | Línea del `start` |
+  | `end_line` | `int` o `None` | Línea del `end`; `None` si el bloque está abierto |
+  | `tripped` | `bool` | El `tripped` del `end`; `False` si está abierto |
+  | `duration_s` | `int` | §4, «Bloques» |
+  | `samples` | `list[int]` | Líneas de las muestras que cuentan para el bloque |
+
+**`gvwatch.cuts`** (H4)
+
+- `cause(reason: str) -> str`: la causa de un `reason` (§4, «Cortes»).
+- `cuts(log: WatchLog) -> list[dict]`: los cortes del registro, cada uno un `Cut` con las claves y el orden de «Salida
+  `--json`», ordenados por `line`. Un corte deducido es el que tiene `reason` `None`.
+
+**`gvwatch.summary`** (H5)
+
+- `summarize(logs: list[WatchLog]) -> dict`: el documento `gvwatch.report/0` completo, salvo las incidencias que solo
+  ve la consola (`unreadable` y `no_logs`). Las demás incidencias (`broken_line`, `unknown_event`, `open_block`,
+  `orphan_sample`, `orphan_end`, `inferred_cut`, `cut_error` y `sampler_error`) sí van en `issues`. El resultado no
+  depende del orden de `logs` (q14).
+
+**`gvwatch.cli`** (H6) y **`gvwatch.table`** (H7)
+
+- `cli.main(argv: list[str] | None = None) -> int`: ejecuta la orden con `argv` (o `sys.argv[1:]`), escribe en
+  `sys.stdout` y `sys.stderr` y devuelve el código de salida. Ante un error de uso, `argparse` lanza `SystemExit(2)`.
+- `gvwatch/__main__.py` hace `sys.exit(main())`; `pyproject.toml` declara la orden `gvwatch = "gvwatch.cli:main"`.
+- `table.render(report: dict) -> str`: el texto de stdout sin `--json` (§4, «Salida en tabla»), con el salto de línea
+  final.
+- `table.warnings(issues: list[dict]) -> str`: el texto de stderr sin `--json`; cadena vacía si no hay incidencias.
 
 ### Formato de entrada
 
@@ -122,12 +198,18 @@ Comprobado en `watch.py` y en los 26 registros de esta máquina (2671 líneas, 2
 
 ### Lectura
 
-- Se lee el archivo en bytes y se separa por `\n`. Una línea vacía o solo con espacios se ignora.
-- **Línea rota:**
+- Se lee el archivo en bytes y se separa por `\n`. Si el archivo termina en `\n`, el trozo vacío que queda detrás no
+  es una línea. Un archivo vacío tiene 0 líneas. Las líneas se numeran desde 1.
+- Cada línea se decodifica como UTF-8. Si decodifica y queda vacía o `str.isspace()` es verdadero, es una línea en
+  blanco: se cuenta en `blank` y no se lee.
+- **Línea rota**, comprobando en este orden:
   - no es UTF-8 válido, no es JSON (incluido un `RecursionError`) o no es un objeto;
   - no tiene `event` de texto;
   - su `ts` no es una fecha válida con la forma `AAAA-MM-DDTHH:MM:SSZ`;
   - es un evento conocido al que le falta uno de los campos que usa `gvwatch` o que lo trae de otro tipo.
+
+  Las tres primeras valen para cualquier `event`: un evento desconocido con `ts` inválido es una línea rota, no un
+  evento desconocido (q15).
 
   Esos campos son:
 
@@ -160,6 +242,9 @@ Comprobado en `watch.py` y en los 26 registros de esta máquina (2671 líneas, 2
 - **Pausas:** cuentan para el `model` de su línea, tengan o no un `start` detrás.
 - **Modelos del informe:** todos los que aparecen en un `start`, `end`, `cooldown` o `cut_error` legible. Un modelo
   puede tener 0 bloques; por ejemplo, si solo tiene una pausa interrumpida.
+- **Motores de un modelo** (`engines`): los `engine` de esas mismas cuatro clases de línea con ese `model` (q17).
+- **Orden de lectura** (q14): los registros se recorren por `path` (punto de código) y, dentro de cada uno, por número
+  de línea, sea cual sea el orden de los argumentos o de la lista que recibe `summarize`.
 
 ### Cortes
 
@@ -181,13 +266,22 @@ Comprobado en `watch.py` y en los 26 registros de esta máquina (2671 líneas, 2
 Los extremos de las muestras de un modelo o de una carpeta (q7). Una lectura `null` no entra en el cálculo; si no hay
 ninguna lectura, el agregado es `null` (en JSON) o `-` (en la tabla).
 
+- **Empates** (q13): un valor solo sustituye al extremo guardado si es estrictamente mayor (o menor, para la memoria).
+  Con `74` y `74.0` se queda el primero en el orden de lectura, con su tipo.
+- **Pausas** (q12): `cooldown_s` es `round(float(suma), 3)`, siempre un `float`; sin pausas vale `0.0`.
+- **Una carpeta** sale en `folders` si se leyó al menos un registro suyo, aunque no tenga eventos; una carpeta sin
+  ningún `*.jsonl` no sale y solo deja su incidencia `no_logs` (q16).
+
 ### Entrada
 
 - `gvwatch [RUTA…] [--json]`, también con `python -m gvwatch`.
 - Una ruta puede ser:
   - una carpeta: se leen sus `*.jsonl`, sin entrar en subcarpetas;
   - un archivo: se lee con cualquier extensión, y su carpeta es la carpeta que lo contiene.
-- Las rutas se guardan absolutas (`os.path.abspath`) y un mismo archivo se lee una sola vez.
+- Las rutas se guardan absolutas (`os.path.abspath`) y un mismo archivo se lee una sola vez. Los archivos se leen en
+  el orden de su ruta absoluta (q14).
+- `unreadable` y `no_logs` los añade `cli` a las incidencias de `summarize`, y la lista se vuelve a ordenar como dice
+  «Salida `--json`».
 - **Sin rutas** (q2), la carpeta es `watch/` dentro del estado de `gvc`, resuelto como lo hace `gvc`:
   1. `GVC_STATE_HOME`, si no está vacía;
   2. `XDG_STATE_HOME/galivelop-code`, si `XDG_STATE_HOME` es una ruta absoluta;
@@ -198,26 +292,42 @@ ninguna lectura, el agregado es `null` (en JSON) o `-` (en la tabla).
 
 ### Salida en tabla (por defecto)
 
-- **Por stdout**, dos tablas: «Por modelo» y «Por carpeta». Después va la lista «Cortes», una línea por corte con hora,
-  causa, modelos, archivo y línea.
+`table.render` toma el mismo documento que `--json` y escribe, por stdout, tres secciones separadas por una línea
+vacía, cada una con su título en una línea: `Por modelo`, `Por carpeta` y `Cortes`. El texto termina con un salto de
+línea. La salida exacta del caso de prueba está en §5.
+
 - **Las tablas:**
-  - las filas van ordenadas por modelo o por ruta, y las columnas, separadas por dos espacios y alineadas;
-  - columnas por modelo: Modelo, Motores, Bloques, Abiertos, Muestras, Duración, k10temp, amdgpu, nvme, W, Mem mín,
-    Swap máx, Pausas, En pausa y Cortes;
-  - por carpeta, la primera columna es la ruta y la segunda, el número de registros, en lugar de Modelo y Motores.
+  - una fila de cabecera y una fila por elemento de `models` o de `folders`, en el orden del documento; sin elementos,
+    solo la cabecera;
+  - el ancho de cada columna es el `len()` mayor entre su cabecera y sus valores;
+  - las columnas se separan con dos espacios; las de texto se alinean a la izquierda (`ljust`) y las de números, a la
+    derecha (`rjust`); a cada línea se le quitan los espacios finales (`rstrip`);
+  - **Por modelo:** `Modelo` y `Motores` (texto), y después `Bloques`, `Abiertos`, `Muestras`, `Duración`, `k10temp`,
+    `amdgpu`, `nvme`, `W`, `Mem mín`, `Swap máx`, `Pausas`, `En pausa` y `Cortes` (números);
+  - **Por carpeta:** `Registros` (número), las trece columnas de números de «Por modelo» y, al final, `Carpeta`
+    (texto, la ruta). La ruta va la última para que su largo no mueva las demás columnas.
 - **Formato de los valores:**
-  - duraciones en `H:MM:SS`;
-  - temperaturas y vatios con un decimal;
-  - memoria y swap en GiB con dos decimales;
+  - `Motores`: los `engines` unidos con `,`;
+  - `Bloques`, `Abiertos`, `Muestras`, `Pausas` y `Registros`: el entero; `Cortes`: el número de cortes;
+  - `Duración`: `duration_s` como `H:MM:SS` (`f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}"`; las horas no llevan
+    ceros ni tope);
+  - `En pausa`: `int(cooldown_s)` con el mismo formato;
+  - temperaturas y vatios: `f"{x:.1f}"`;
+  - memoria y swap: en GiB, `f"{x / 1024**3:.2f}"`;
   - `null` como `-`.
-- **Por stderr**, cada incidencia en una línea: `aviso: <archivo>:<línea>: <detalle>`.
+- **Cortes:** una línea por corte, en el orden de la lista `cuts` de cada carpeta y con las carpetas en su orden:
+  `<ts>  <cause>  <modelos>  <file>:<line>`, con dos espacios entre campos y los modelos unidos con `,` (`-` si no hay
+  ninguno). Sin cortes, una sola línea `(ninguno)`.
+- **Por stderr** (`table.warnings`), cada incidencia de `issues`, en su orden, en una línea:
+  `aviso: <file>:<line>: <detail>`. Si `line` es `null`, `aviso: <file>: <detail>`; si `file` también lo es,
+  `aviso: <detail>`.
 - Los textos van en español; los identificadores, en inglés (q11).
 
 ### Salida `--json` (`gvwatch.report/0`, q9)
 
 `--json` escribe en stdout un solo documento, con `json.dumps(report, ensure_ascii=False, indent=2)`, un salto de línea
 al final y las claves en el orden de estas tablas. Las incidencias van también en el documento, no por stderr. Los
-números conservan el tipo con el que se leyeron. Los segundos de pausa se suman y se redondean a 3 decimales.
+números conservan el tipo con el que se leyeron, salvo `cooldown_s` (q12).
 
 **Documento**
 
@@ -243,12 +353,12 @@ números conservan el tipo con el que se leyeron. Los segundos de pausa se suman
 | `min_mem_available_bytes` | entero o `null` | Bytes |
 | `max_swap_used_bytes` | entero o `null` | Bytes |
 | `cooldowns` | entero | Pausas |
-| `cooldown_s` | número | Segundos en pausa |
+| `cooldown_s` | `float` | Segundos en pausa, `round(float(suma), 3)`; `0.0` sin pausas |
 | `cooldowns_capped` | entero | Pausas que llegaron al tope |
 | `cooldowns_interrupted` | entero | Pausas interrumpidas |
 | `cuts` | lista de `Cut` | Ordenada por `ts`, `file` y `line` |
 
-**`Model`:** `model` (texto) y `engines` (lista de textos ordenada), y después los agregados.
+**`Model`:** `model` (texto) y `engines` (lista de textos ordenada; §4, «Bloques», q17), y después los agregados.
 
 **`Folder`:** `path` (texto, absoluta), `files` (entero: registros leídos), `broken_lines` (entero), `unknown_events`
 (entero) y `models` (lista de textos ordenada), y después los agregados.
@@ -294,8 +404,9 @@ números conservan el tipo con el que se leyeron. Los segundos de pausa se suman
 | 2 | No hay cortes y hay un error de uso, alguna incidencia `unreadable` o `no_logs`, o ningún registro leído |
 | 0 | En cualquier otro caso |
 
-Las líneas rotas, los bloques abiertos y el resto de incidencias se informan sin cambiar el código. Ante un error de
-uso, `argparse` sale con 2 y no escribe JSON. La carpeta real contiene cortes, así que leerla entera da 1.
+Las líneas rotas, los bloques abiertos y el resto de incidencias se informan sin cambiar el código. Un registro que se
+lee aunque tenga 0 eventos cuenta como leído: solo con él, el código es 0 (q16). Ante un error de uso, `argparse` sale
+con 2 y no escribe JSON. La copia congelada de la carpeta real contiene cortes, así que leerla entera da 1.
 
 ## 5. Invariantes (cada una con su test)
 
@@ -307,13 +418,16 @@ uso, `argparse` sale con 2 y no escribe JSON. La carpeta real contiene cortes, a
 3. **Una línea rota no detiene la lectura** y queda apuntada con su número.
    - Test: una línea cortada, texto suelto, `[1]`, `{}`, bytes que no son UTF-8, un anidamiento que provoca
      `RecursionError`, `"seconds": true` y `"ts": "ayer"`. Las líneas buenas de alrededor se leen.
-4. **Nada se pierde en silencio:** líneas = en blanco + eventos conocidos + eventos desconocidos + líneas rotas.
-   - Test: comprobar la suma en un archivo mezclado.
+4. **Nada se pierde en silencio:** líneas = `blank` + `len(events)` + `len(unknown)` + `len(broken)`, contando las
+   líneas como dice §4, «Lectura» (sin el trozo vacío tras el último `\n`).
+   - Test: comprobar la suma en un archivo mezclado que termina en `\n`, con una línea vacía, una de espacios y
+     tabuladores, y otro igual que no termina en `\n`.
 5. **`null` no es cero:** una lectura nula no entra en máximos ni mínimos.
    - Test: un registro con todas las lecturas nulas da `null` y `-`; otro con algunas nulas da el extremo de las demás.
 6. **Un bloque abierto se cuenta y se señala**, no se descarta.
-   - Test: un registro que termina tras un `start` y dos muestras separadas 5 s da `open_blocks: 1`, `duration_s: 5` y
-     una incidencia `open_block`.
+   - Test: un registro con un `start` a las `2026-11-27T10:00:00Z` y dos muestras a las `10:00:00Z` y `10:00:05Z`, sin
+     `end`, da un `Block` con `end_line` `None` y `duration_s` 5, y en el informe `open_blocks: 1`, `duration_s: 5` y
+     una incidencia `open_block` en la línea del `start`.
 7. **Ningún corte legible se pierde, y ninguno cuenta dos veces.**
    - Test: con `cut` y `end(tripped)`, solo con `cut`, solo con `end(tripped)` (corte deducido) y con un corte en la
      primera muestra. Cada caso da un solo corte.
@@ -327,8 +441,8 @@ uso, `argparse` sale con 2 y no escribe JSON. La carpeta real contiene cortes, a
     - Test: `json.loads` de todo stdout con un registro que tiene líneas rotas; `schema` vale `"gvwatch.report/0"`.
 12. **Ningún campo de la salida contiene `boot_id` ni `pid`** (q8). Los nombres y rutas de archivo sí aparecen, tal
     cual.
-    - Test: valores centinela en `boot_id` y `pid`, en un archivo cuyo nombre no los contiene. No aparecen ni en la
-      tabla ni en `--json`.
+    - Test: `boot_id` `"5e1f-centinela-b00t"` y `pid` `73952184`, valores que no salen por azar, en un archivo cuyo
+      nombre no los contiene. No aparecen ni en la tabla ni en `--json`.
 
 ### Caso de prueba
 
@@ -430,11 +544,29 @@ absoluta del archivo; el test la sustituye.
 }
 ```
 
+**Salida esperada en tabla** de `gvwatch <C>/20261127T183203Z-1000.jsonl`, con código de salida 1 y stderr vacío. Es
+byte a byte, con `<C>` sustituido por la carpeta absoluta; ninguna línea lleva espacios al final.
+
+```text
+Por modelo
+Modelo          Motores  Bloques  Abiertos  Muestras  Duración  k10temp  amdgpu  nvme     W  Mem mín  Swap máx  Pausas  En pausa  Cortes
+ministral-3:8b  ollama         1         0         4   0:01:41     73.6    74.0  60.9  10.3     1.01      2.23       1   0:00:05       1
+
+Por carpeta
+Registros  Bloques  Abiertos  Muestras  Duración  k10temp  amdgpu  nvme     W  Mem mín  Swap máx  Pausas  En pausa  Cortes  Carpeta
+        1        1         0         4   0:01:41     73.6    74.0  60.9  10.3     1.01      2.23       1   0:00:05       1  <C>
+
+Cortes
+2026-11-27T18:40:21Z  swap  ministral-3:8b  <C>/20261127T183203Z-1000.jsonl:7
+```
+
 **Variante rota** (sintética): se añade al final, sin salto de línea, `{"temps": {"k10temp": 73.0, "amd`. La salida
 solo cambia en dos sitios: `broken_lines` vale 1 e `issues` tiene un elemento con `kind` `"broken_line"`, `file` el
 archivo y `line` 9. El código de salida sigue siendo 1.
 
-**Carpeta real** (referencia para H3, copia del 2026-11-27; crecerá):
+**Carpeta real** (referencia para H6, q19): una copia congelada del 2026-11-27, guardada fuera de este repo público para
+los tests ocultos, con `boot_id` sustituido por uno falso en todas las líneas. La carpeta viva de esta máquina sigue
+creciendo y no se usa en los tests.
 
 | Dato | Valor |
 |---|---|
@@ -451,7 +583,8 @@ archivo y `line` 9. El código de salida sigue siendo 1.
 - Leer los siete eventos de §4 y tolerar líneas rotas y eventos desconocidos.
 - Resumir por modelo y por carpeta.
 - Orden `gvwatch [RUTA…] [--json]` y `python -m gvwatch`, con la entrada por defecto de §4.
-- Pruebas con `unittest` (`python -m unittest`), sin dependencias (q10).
+- Pruebas con `unittest` en `tests/`, sin dependencias (q10), ejecutadas con
+  `python3 -m unittest discover -s tests -t .`.
 
 **Fuera**
 - Cambiar `gvc`, `gdev` o el formato del registro.
@@ -466,18 +599,24 @@ archivo y `line` 9. El código de salida sigue siendo 1.
 
 ## 7. Hitos
 
+Cada hito es un archivo de código y su test (q18). El check de todos es `python3 -m unittest discover -s tests -t .`.
+
 | Hito | Contenido | Invariantes | Terminado cuando |
 |---|---|---|---|
-| gvwatch-H1 | Leer un registro: eventos tipados, líneas rotas y eventos desconocidos (`read_log`) | 1–4 | Lee el caso de prueba y su variante rota con los números de línea correctos |
-| gvwatch-H2 | Bloques, cortes y resumen por modelo y por carpeta (`blocks`, `summarize`) | 5–9 | `summarize` da los valores de la salida esperada de §5 |
-| gvwatch-H3 | Orden `gvwatch` con tabla, `--json` y código de salida | 10–12, y 1, 2 y 9 sobre la orden | El caso de prueba da exactamente la salida esperada, y la carpeta real da los datos de su tabla y el código 1 |
+| gvwatch-H1 | Esqueleto: paquete `gvwatch/` con `__init__.py`, `tests/__init__.py`, `tests/test_package.py` y `pyproject.toml` (`name = "gvwatch"`, `requires-python = ">=3.10"`, sin dependencias) | — | El check pasa con un test que importa `gvwatch` |
+| gvwatch-H2 | Lectura en `gvwatch/read.py`: `read_log`, `WatchLog` y `BrokenLine` (§4, «API» y «Lectura») | 2–4 | Lee el caso de prueba y su variante rota con los números de línea correctos |
+| gvwatch-H3 | Bloques, duraciones y pausas en `gvwatch/blocks.py`: `blocks`, `BlockScan` y `Block` (§4, «Bloques») | 6, 8 | El caso de prueba da un bloque cerrado de las líneas 2 a 8, con `duration_s` 101 y las muestras 3–6 |
+| gvwatch-H4 | Cortes y causa en `gvwatch/cuts.py`: `cause` y `cuts` (§4, «Cortes») | 7 | El caso de prueba da el `Cut` de la salida esperada de §5 |
+| gvwatch-H5 | Agregados y documento en `gvwatch/summary.py`: `summarize` (§4, «Agregados» y «Salida `--json`») | 5 | `summarize` del caso de prueba da exactamente el JSON esperado de §5, y el de su variante rota, el suyo |
+| gvwatch-H6 | `--json` y código de salida en `gvwatch/cli.py` y `gvwatch/__main__.py`, con la entrada por defecto, y la orden en `pyproject.toml` | 1, 2, 9–12 sobre la orden con `--json` | `gvwatch --json` del caso de prueba da exactamente el JSON esperado y el código 1, y la copia congelada de la carpeta real da los datos de su tabla y el código 1 |
+| gvwatch-H7 | Tabla y avisos en `gvwatch/table.py` (`render`, `warnings`), usados por `cli.py` sin `--json` | 9 y 12 sobre la tabla | `gvwatch` del caso de prueba da exactamente la tabla esperada de §5 y el código 1 |
 
-Orden: **H1 → H2 → H3**.
+Orden: **H1 → H2 → H3 → H4 → H5 → H6 → H7**.
 
 ## 8. Preguntas abiertas
 
-Ninguna. Las once del borrador se decidieron el 2026-11-27 y están en «Decisiones». Las nuevas preguntas se numeran
-desde la 12.
+Ninguna. Las once del borrador se decidieron el 2026-11-27, y las de la revisión (q12–q19), el mismo día; todas están
+en «Decisiones». Las nuevas preguntas se numeran desde la 20.
 
 ## Decisiones
 
@@ -497,3 +636,11 @@ desde la 12.
 | q9 | `--json` sigue `gvwatch.report/0`, con las claves fijadas en §4 | aceptada (2026-11-27) |
 | q10 | Python 3.10 o posterior, con `unittest`. Descartado: exigir 3.14 | aceptada (2026-11-27) |
 | q11 | Textos en español; identificadores y claves JSON en inglés. Descartado: catálogo es/en | aceptada (2026-11-27) |
+| q12 | `cooldown_s` es siempre un `float` redondeado a 3 decimales, y `0.0` sin pausas | aceptada (2026-11-27) |
+| q13 | En un empate de máximos o mínimos (`74` y `74.0`) se queda el primero en el orden de lectura | aceptada (2026-11-27) |
+| q14 | Los registros se leen por ruta absoluta y sus líneas en orden, sea cual sea el orden de los argumentos | aceptada (2026-11-27) |
+| q15 | Un evento desconocido con `ts` inválido es una línea rota | aceptada (2026-11-27) |
+| q16 | Una carpeta sin `*.jsonl` no sale en `folders`; un registro de 0 eventos sí cuenta como leído y da código 0 | aceptada (2026-11-27) |
+| q17 | Los `engines` de un modelo salen de sus líneas `start`, `end`, `cooldown` y `cut_error` | aceptada (2026-11-27) |
+| q18 | Siete hitos numerados seguidos (H1–H7), uno por archivo de código y su test, empezando por el esqueleto. Descartados: tres hitos grandes; `H0` y sufijos de letra, que el banco no acepta | aceptada (2026-11-27) |
+| q19 | El caso de la carpeta real es una copia congelada fuera del repo público, con `boot_id` sustituido. Descartadas: la carpeta viva; solo comprobación manual | aceptada (2026-11-27) |
