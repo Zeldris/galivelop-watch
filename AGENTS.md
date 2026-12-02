@@ -142,8 +142,8 @@ planea, decide y revisa. Esta línea es la autorización que piden las instrucci
 
 ## Reglas del proyecto
 
-<!-- Las rellena el proyecto: stack, cómo se arranca, lo que nunca se hace, reglas del dominio, dónde está cada cosa.
-     Breve; una regla comprobable se convierte en un script. -->
-
 - Instalar: `git config core.hooksPath .githooks`.
-- _(por rellenar)_
+- El contrato es `docs/ddd.md`; el código se ajusta a él (§1).
+- Solo la biblioteca estándar, sin red y sin importar `gdev` (§5, invariante 2).
+- Solo lectura: nunca crea, cambia ni borra nada en las carpetas que lee (§5, invariante 1).
+- Python 3.10 o posterior, con `unittest` (§1 y decisión q10).

@@ -8,11 +8,11 @@
 
 | Campo | Valor |
 |---|---|
-| **Rama** | _(rama de trabajo)_ |
-| **Fase / tarea** | _(fase y tarea en curso; con la rama camino de `main`, qué fases de antes van hechas: «1 hecha (`<commit>`), 2 pendiente»)_ |
-| **Último punto estable** | _(último commit con el check en verde, y qué trajo)_ |
-| **Siguiente paso** | _(el próximo paso concreto, para que la siguiente sesión no tenga que preguntar nada)_ |
-| **Check** | `python3 -m unittest discover -s tests -t .`: _(verde / rojo, y qué falla)_ |
+| **Rama** | `local-feat/gvwatch-h1` |
+| **Fase / tarea** | gvwatch-H1 hecha (esqueleto del paquete, commit «feat: esqueleto del paquete gvwatch (gvwatch-H1)»); flujo Galivelop-workflow 0.10.0 aplicado (commit «chore: flujo Galivelop-workflow v0.10.0») |
+| **Último punto estable** | 94e90c5, flujo Galivelop-workflow v0.10.0 sobre el esqueleto de H1; check en verde en local |
+| **Siguiente paso** | gvwatch-H2 según `docs/ddd.md` §7: lectura en `gvwatch/read.py` (`read_log`, `WatchLog`, `BrokenLine`) |
+| **Check** | `python3 -m unittest discover -s tests -t .`: verde en local |
 
 ## Para la próxima publicación
 
